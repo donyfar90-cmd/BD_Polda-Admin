@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SiBansos INDUK — Admin Pusat & Distribusi</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f1f5f9; -webkit-tap-highlight-color: transparent; }
+    .signature-pad { touch-action: none; cursor: crosshair; }
+    @media print {
+      body * { visibility: hidden; }
+      #printArea, #printArea * { visibility: visible; }
+      #printArea { position: fixed; left: 0; top: 0; width: 100%; background: white; padding: 20px; }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="text-slate-800 pb-24 md:pb-10">
+
+  <header class="bg-indigo-950 text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-500 text-white flex items-center justify-center font-extrabold text-sm shadow shrink-0">
+          INDUK
+        </div>
+        <div>
+          <h1 class="font-bold text-sm md:text-lg leading-tight">SiBansos INDUK</h1>
+          <p class="text-[11px] text-slate-300">Aplikasi Induk / Admin Pusat (Kirim Data ke Lapangan)</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="syncNow(false)" id="btnTopSync" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow transition">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-300"></span>
+          <span id="syncBtnLabel">Sync Server</span>
+        </button>
+        <div class="hidden md:flex items-center gap-1.5 bg-white/10 p-1 rounded-xl">
+          <button onclick="switchTab('form')" id="tab-desktop-form" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white">Input Data</button>
+          <button onclick="switchTab('list')" id="tab-desktop-list" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-200">Daftar (<span id="badgeCountDesktop">0</span>)</button>
+          <button onclick="switchTab('report')" id="tab-desktop-report" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-200">Excel & Server</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs md:text-sm font-medium border border-emerald-500/40 flex items-center gap-2">
+    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+    <span id="toastMsg">Tersimpan</span>
+  </div>
+
+  <main class="max-w-5xl mx-auto px-4 pt-4">
+
+    <div id="syncBanner" class="mb-4 bg-white border border-slate-200 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs shadow-xs">
+      <div class="flex items-center gap-2">
+        <span id="serverStatusBadge" class="px-2 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800">Server Belum Diatur</span>
+        <span id="lastSyncText" class="text-slate-500">Belum pernah sinkronisasi</span>
+      </div>
+      <button onclick="switchTab('report')" class="text-emerald-700 font-bold hover:underline">Atur URL Server &rarr;</button>
+    </div>
+
+    <!-- TAB 1: FORMULIR INPUT DATA -->
+    <section id="view-form" class="space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 md:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-100">
+          <div>
+            <h2 id="formTitle" class="text-base md:text-lg font-bold text-slate-900">Input Data Calon Penerima (Induk Pusat)</h2>
+            <p class="text-xs text-slate-500">Data yang disimpan otomatis dikirim ke server agar langsung tampil di HP semua petugas.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="switchTab('report')" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+              📥 Import Excel
+            </button>
+            <button type="button" onclick="resetForm()" id="btnCancelEdit" class="hidden text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-50 text-rose-600 border border-rose-200">
+              Batal Edit
+            </button>
+          </div>
+        </div>
+
+        <form id="bansosForm" onsubmit="handleSave(event)" class="space-y-4">
+          <input type="hidden" id="editId" value="" />
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">NIK (16 Digit) <span class="text-rose-500">*</span></label>
+              <input type="text" id="nik" maxlength="16" inputmode="numeric" required placeholder="16 digit NIK"
+                oninput="this.value = this.value.replace(/[^0-9]/g, ''); checkNikLive();"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm font-mono" />
+              <p id="nikHint" class="text-[11px] text-slate-500 mt-1">0/16 digit</p>
+            </div>
+
+            <div class="md:col-span-2">
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Lengkap Sesuai KTP <span class="text-rose-500">*</span></label>
+              <input type="text" id="nama" required placeholder="Masukkan nama lengkap penerima"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 outline-none text-sm" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Tempat, Tanggal Lahir</label>
+              <input type="text" id="ttl" placeholder="Contoh: Surabaya, 15-08-1975"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Jenis Kelamin</label>
+              <select id="gender" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm bg-white">
+                <option value="Laki-laki">Laki-laki</option>
+                <option value="Perempuan">Perempuan</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nomor HP / WhatsApp <span class="text-rose-500">*</span></label>
+              <input type="tel" id="noHp" required placeholder="081234567890"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Pekerjaan & Tanggungan</label>
+              <div class="grid grid-cols-3 gap-2">
+                <input type="text" id="pekerjaan" placeholder="Pekerjaan" class="col-span-2 px-3 py-2.5 rounded-xl border border-slate-300 outline-none text-sm" />
+                <input type="number" id="tanggungan" min="0" value="0" class="px-3 py-2.5 rounded-xl border border-slate-300 outline-none text-sm text-center" />
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100">
+            <h3 class="text-xs font-bold text-emerald-700 uppercase tracking-wider mb-3">Alamat Domisili</h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div class="md:col-span-2">
+                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Alamat Jalan / Dusun <span class="text-rose-500">*</span></label>
+                <input type="text" id="alamat" required placeholder="Jl. Melati No. 12" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">RT / RW</label>
+                <input type="text" id="rtrw" placeholder="002 / 005" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Desa / Kelurahan</label>
+                <input type="text" id="kelurahan" placeholder="Kelurahan" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Kecamatan</label>
+                <input type="text" id="kecamatan" placeholder="Kecamatan" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Kota / Kabupaten</label>
+                <input type="text" id="kota" placeholder="Kota/Kab" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm" />
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100">
+            <h3 class="text-xs font-bold text-emerald-700 uppercase tracking-wider mb-3">Rincian Bantuan & Metode Penyaluran</h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Kategori Bantuan</label>
+                <select id="kategori" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm bg-white">
+                  <option value="BLT Tunai">BLT Tunai</option>
+                  <option value="Sembako / Pangan">Sembako / Pangan</option>
+                  <option value="Bantuan Pendidikan">Bantuan Pendidikan</option>
+                  <option value="Bantuan Kesehatan">Bantuan Kesehatan</option>
+                  <option value="Bantuan Lansia / Disabilitas">Bantuan Lansia / Disabilitas</option>
+                  <option value="Modal Usaha Mikro">Modal Usaha Mikro</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nominal Dana (Rp) <span class="text-rose-500">*</span></label>
+                <input type="number" id="nominal" required min="0" step="1000" value="600000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm font-bold text-emerald-700" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Metode Penyaluran</label>
+                <select id="metode" onchange="toggleRekeningFields()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm bg-white">
+                  <option value="Tunai Langsung">Tunai Langsung</option>
+                  <option value="Transfer Bank">Transfer Bank</option>
+                  <option value="E-Wallet">E-Wallet (DANA/OVO/GoPay)</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="rekeningBox" class="hidden grid-cols-1 md:grid-cols-2 gap-3 mt-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nama Bank / E-Wallet</label>
+                <input type="text" id="namaBank" placeholder="BRI / Mandiri / DANA" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nomor Rekening / Akun</label>
+                <input type="text" id="noRekening" placeholder="Nomor rekening atau e-wallet" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm font-mono" />
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Status Penyaluran</label>
+              <select id="statusSalur" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm bg-white">
+                <option value="BELUM">Belum Disalurkan</option>
+                <option value="SUDAH">Sudah Disalurkan</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Catatan / Keterangan</label>
+              <input type="text" id="catatan" placeholder="Opsional: nama petugas, paket, dll." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm" />
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Foto KTP / Wajah Penerima</label>
+              <input type="file" id="fotoInput" accept="image/*" capture="environment" onchange="handleImageUpload(event)"
+                class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700" />
+              <div id="fotoPreviewWrap" class="mt-2 hidden relative w-40 h-24 rounded-xl overflow-hidden border border-slate-200">
+                <img id="fotoPreview" src="" alt="Preview" class="w-full h-full object-cover" />
+                <button type="button" onclick="clearPhoto()" class="absolute top-1 right-1 bg-rose-600 text-white text-[10px] px-2 py-0.5 rounded-md font-bold">Hapus</button>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="block text-xs font-bold text-slate-700 uppercase">Tanda Tangan Penerima</label>
+                <button type="button" onclick="clearSignature()" class="text-xs font-semibold text-rose-600">Bersihkan</button>
+              </div>
+              <canvas id="sigCanvas" width="360" height="110" class="signature-pad w-full h-24 bg-slate-50 border-2 border-dashed border-slate-300 rounded-xl"></canvas>
+            </div>
+          </div>
+
+          <div class="pt-2 flex flex-col sm:flex-row gap-3">
+            <button type="submit" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-6 rounded-xl shadow-sm transition text-sm">
+              Simpan & Kirim ke Server
+            </button>
+            <button type="button" onclick="resetForm()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-3 px-5 rounded-xl transition text-sm">
+              Reset Form
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 2: DAFTAR PENERIMA & PENYALURAN -->
+    <section id="view-list" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <p class="text-xs font-bold text-slate-600">Data tersinkron dengan Server Induk</p>
+          <button onclick="syncNow(false)" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+            🔄 Tarik Data Terbaru dari Server
+          </button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <input type="text" id="searchInput" oninput="renderList()" placeholder="Cari Nama, NIK, atau Alamat..."
+            class="px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm" />
+          <select id="filterStatus" onchange="renderList()" class="px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm bg-white">
+            <option value="ALL">Semua Status Penyaluran</option>
+            <option value="BELUM">Belum Disalurkan</option>
+            <option value="SUDAH">Sudah Disalurkan</option>
+          </select>
+          <select id="filterKategori" onchange="renderList()" class="px-3.5 py-2.5 rounded-xl border border-slate-300 outline-none text-sm bg-white">
+            <option value="ALL">Semua Kategori Bantuan</option>
+            <option value="BLT Tunai">BLT Tunai</option>
+            <option value="Sembako / Pangan">Sembako / Pangan</option>
+            <option value="Bantuan Pendidikan">Bantuan Pendidikan</option>
+            <option value="Bantuan Kesehatan">Bantuan Kesehatan</option>
+            <option value="Bantuan Lansia / Disabilitas">Bantuan Lansia / Disabilitas</option>
+            <option value="Modal Usaha Mikro">Modal Usaha Mikro</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="recipientList" class="space-y-3"></div>
+    </section>
+
+    <!-- TAB 3: REKAP, EXCEL & KONEKSI SERVER -->
+    <section id="view-report" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl border-2 border-indigo-500/40 shadow-sm p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <span class="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 mb-1">Sinkronisasi Dua Arah</span>
+            <h3 class="text-base font-bold text-slate-900">Pengaturan Server Pusat (Cloudflare Worker)</h3>
+            <p class="text-xs text-slate-500">Hubungkan ke URL Server yang sama antara Aplikasi Induk dan HP Petugas agar data otomatis saling muncul.</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="md:col-span-2">
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">URL Server API</label>
+            <input type="url" id="serverUrlInput" placeholder="https://sibansos-sync-server.username.workers.dev"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">API Key Server</label>
+            <input type="text" id="serverKeyInput" value="SIBANSOS2026" placeholder="SIBANSOS2026"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+            <input type="checkbox" id="autoSyncCheck" checked class="accent-emerald-600 w-4 h-4" />
+            <span>Auto-Sync otomatis setiap 20 detik</span>
+          </label>
+          <div class="flex gap-2">
+            <button type="button" onclick="saveServerConfig()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">
+              Simpan & Hubungkan Server
+            </button>
+            <button type="button" onclick="syncNow(false)" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+              🔄 Sinkronkan Sekarang
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs text-slate-500 font-semibold">Total Penerima</p>
+          <p id="statTotalOrang" class="text-2xl font-extrabold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs text-slate-500 font-semibold">Sudah Tersalurkan</p>
+          <p id="statSudahOrang" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs text-slate-500 font-semibold">Dana Tersalurkan</p>
+          <p id="statDanaSalur" class="text-lg md:text-xl font-extrabold text-emerald-700 mt-1">Rp 0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs text-slate-500 font-semibold">Total Alokasi Dana</p>
+          <p id="statTotalDana" class="text-lg md:text-xl font-extrabold text-slate-800 mt-1">Rp 0</p>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border-2 border-emerald-500/40 shadow-sm p-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Import Massal dari File Excel (.xlsx / .xls / .csv)</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Unggah daftar penerima dari Excel; jika server terhubung, seluruh baris otomatis dikirim ke semua HP petugas.</p>
+          </div>
+          <button type="button" onclick="downloadExcelTemplate()" class="shrink-0 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">
+            📄 Unduh Template Excel (.xlsx)
+          </button>
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+          <div class="md:col-span-2">
+            <label class="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed border-emerald-400 rounded-xl cursor-pointer bg-emerald-50/50 hover:bg-emerald-50 px-4 text-center">
+              <span class="text-sm font-bold text-emerald-800">Klik Pilih File Excel (.xlsx, .xls, .csv)</span>
+              <span class="text-[11px] text-slate-500 mt-1">NIK, Nama_Lengkap, TTL, Jenis_Kelamin, No_HP, Alamat, RT_RW, Kelurahan, Kecamatan, Kota, Kategori_Bantuan, Nominal, Metode_Penyaluran, Nama_Bank, No_Rekening, Status, Catatan</span>
+              <input type="file" id="excelImportInput" accept=".xlsx,.xls,.csv" onchange="handleExcelImport(event)" class="hidden" />
+            </label>
+          </div>
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-2">
+            <p class="font-bold text-slate-700">Jika NIK Sudah Ada:</p>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="importMode" value="skip" checked class="accent-emerald-600" />
+              <span>Lewati duplikat</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="importMode" value="update" class="accent-emerald-600" />
+              <span>Perbarui data lama</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-emerald-200 shadow-sm p-5">
+        <h3 class="text-sm font-bold text-slate-900 mb-1">Excel via Server (tersimpan di HP)</h3>
+        <p class="text-[11px] text-slate-500 mb-3">Export &amp; import diproses oleh server, jadi tetap jalan di HP tanpa library Excel. Hasil export tersimpan di folder <b>Download</b> HP. Import menerima .xlsx / .csv.</p>
+        <div class="grid grid-cols-2 gap-2 mb-3">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Data yang di-export</label>
+            <select id="srvxStatus" class="w-full text-xs border border-slate-300 rounded-lg px-2 py-2 bg-white">
+              <option value="ALL">Semua data</option>
+              <option value="BELUM">Belum disalurkan</option>
+              <option value="SUDAH">Sudah disalurkan</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Bila NIK sudah ada</label>
+            <select id="srvxMode" class="w-full text-xs border border-slate-300 rounded-lg px-2 py-2 bg-white">
+              <option value="skip">Lewati (aman)</option>
+              <option value="update">Perbarui data</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" onclick="srvxExport()" class="py-2.5 px-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">⬇ Export</button>
+          <button type="button" onclick="srvxTemplate()" class="py-2.5 px-2 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-xs">📄 Template</button>
+          <label class="py-2.5 px-2 rounded-xl bg-slate-800 text-white font-bold text-xs text-center cursor-pointer">⬆ Import
+            <input type="file" id="srvxFile" accept=".xlsx,.csv,.txt" onchange="srvxImport(event)" class="hidden" />
+          </label>
+        </div>
+        <p id="srvxResult" class="text-[11px] text-slate-600 mt-3 break-words"></p>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <h3 class="text-sm font-bold text-slate-900 mb-3">Ekspor Laporan & Cadangkan Data</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <button onclick="exportToExcel()" class="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">
+            📊 Export ke Excel (.xlsx)
+          </button>
+          <button onclick="backupJson()" class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs">
+            💾 Backup JSON
+          </button>
+          <label class="py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs text-center cursor-pointer">
+            📂 Restore JSON
+            <input type="file" accept=".json" onchange="restoreJson(event)" class="hidden" />
+          </label>
+          <button onclick="seedSampleData()" class="py-3 px-4 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs">
+            ✨ Isi Data Contoh
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-30 grid grid-cols-3 py-2 px-2 shadow-lg">
+    <button onclick="switchTab('form')" id="tab-mobile-form" class="flex flex-col items-center justify-center py-1 rounded-xl text-emerald-600 font-bold text-xs">
+      <span class="text-lg">📝</span>
+      <span>Input Data</span>
+    </button>
+    <button onclick="switchTab('list')" id="tab-mobile-list" class="flex flex-col items-center justify-center py-1 rounded-xl text-slate-500 font-semibold text-xs">
+      <span class="text-lg">📋</span>
+      <span>Daftar (<span id="badgeCountMobile">0</span>)</span>
+    </button>
+    <button onclick="switchTab('report')" id="tab-mobile-report" class="flex flex-col items-center justify-center py-1 rounded-xl text-slate-500 font-semibold text-xs">
+      <span class="text-lg">☁️</span>
+      <span>Excel & Server</span>
+    </button>
+  </nav>
+
+  <div id="receiptModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl">
+      <div id="printArea" class="p-6 space-y-4">
+        <div class="text-center border-b-2 border-slate-900 pb-3">
+          <h3 class="font-extrabold text-lg text-slate-900 uppercase">Tanda Terima Penyaluran Dana Sosial</h3>
+          <p class="text-xs text-slate-500">Bukti Resmi Penyerahan Bantuan Sosial (SiBansos)</p>
+        </div>
+        <div id="receiptBody" class="text-xs space-y-2 text-slate-700"></div>
+      </div>
+      <div class="bg-slate-50 px-6 py-3.5 border-t border-slate-200 flex justify-end gap-2 no-print">
+        <button onclick="closeReceipt()" class="px-4 py-2 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold">Tutup</button>
+        <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">🖨️ Cetak / Simpan PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'sibansos_induk_v2';
+    const CFG_KEY = 'sibansos_induk_cfg_v2';
+    const APP_SOURCE = 'induk';
+    const DEFAULT_FORM_TITLE = 'Input Data Calon Penerima (Induk Pusat)';
+
+    let recipients = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    let serverCfg = JSON.parse(localStorage.getItem(CFG_KEY) || '{"url":"","key":"SIBANSOS2026","autoSync":true}');
+    let currentPhotoBase64 = '';
+    let isSyncing = false;
+    let syncAgain = false;
+    const META_KEY = STORAGE_KEY + '_meta';
+    let syncMeta = { since: 0, offset: 0, pendingDeletes: [], syncCount: 0 };
+    try { syncMeta = Object.assign(syncMeta, JSON.parse(localStorage.getItem(META_KEY) || '{}')); } catch (e) {}
+    if (!Array.isArray(syncMeta.pendingDeletes)) syncMeta.pendingDeletes = [];
+    let lastSyncError = '';
+
+    document.getElementById('serverUrlInput').value = serverCfg.url || '';
+    document.getElementById('serverKeyInput').value = serverCfg.key || 'SIBANSOS2026';
+    document.getElementById('autoSyncCheck').checked = serverCfg.autoSync !== false;
+    updateServerStatusUI();
+
+    function updateServerStatusUI(statusMsg, isError) {
+      const badge = document.getElementById('serverStatusBadge');
+      const dot = document.getElementById('syncDot');
+      if (!serverCfg.url) {
+        badge.textContent = 'Mode Lokal (Server Belum Diatur)';
+        badge.className = 'px-2 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-300';
+      } else if (isError || (isError === undefined && lastSyncError)) {
+        badge.textContent = 'Server Gagal Dihubungi';
+        badge.className = 'px-2 py-0.5 rounded-full font-bold bg-rose-100 text-rose-800';
+        dot.className = 'w-2 h-2 rounded-full bg-rose-400';
+      } else {
+        badge.textContent = 'Server Terhubung';
+        badge.className = 'px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-300';
+      }
+      const pending = pendingCount();
+      const extra = pending > 0 && serverCfg.url ? ` • menunggu kirim: ${pending}` : '';
+      if (statusMsg) document.getElementById('lastSyncText').textContent = statusMsg + extra;
+    }
+
+    function pendingCount() {
+      return recipients.filter(r => r._dirty).length + (syncMeta.pendingDeletes || []).length;
+    }
+
+    // Jam server dipakai sebagai acuan agar HP dengan jam salah tidak "menang" atau "kalah" secara keliru.
+    function nowTs() { return Date.now() + (Number(syncMeta.offset) || 0); }
+    function nowLabel() { return new Date().toLocaleString('id-ID'); }
+    function saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(syncMeta)); } catch (e) {} }
+    function touch(r) { r.updatedAt = nowTs(); r.syncedFrom = APP_SOURCE; r._dirty = true; return r; }
+    function queueDelete(nik) {
+      if (!nik) return;
+      syncMeta.pendingDeletes = (syncMeta.pendingDeletes || []).filter(d => d.nik !== nik);
+      syncMeta.pendingDeletes.push({ nik, at: nowTs() });
+      saveMeta();
+    }
+    function esc(v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function saveServerConfig() {
+      let url = document.getElementById('serverUrlInput').value.trim().replace(/\/+$/, '');
+      if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+      const key = document.getElementById('serverKeyInput').value.trim() || 'SIBANSOS2026';
+      const autoSync = document.getElementById('autoSyncCheck').checked;
+      const urlChanged = url !== (serverCfg.url || '');
+      serverCfg = { url, key, autoSync };
+      localStorage.setItem(CFG_KEY, JSON.stringify(serverCfg));
+      document.getElementById('serverUrlInput').value = url;
+      if (urlChanged) {
+        // Server baru: tarik penuh dan kirim ulang seluruh data lokal.
+        syncMeta.since = 0; syncMeta.syncCount = 0;
+        recipients.forEach(r => { r._dirty = true; });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(recipients));
+        saveMeta();
+      }
+      lastSyncError = '';
+      updateServerStatusUI('Konfigurasi tersimpan');
+      if (url) syncNow(false, true);
+    }
+
+    async function syncNow(silent = false, forceFull = false) {
+      if (!serverCfg.url) {
+        if (!silent) {
+          showToast('Isi URL Server terlebih dahulu di tab Excel & Server');
+          switchTab('report');
+        }
+        return;
+      }
+      if (isSyncing) { syncAgain = true; return; }
+      isSyncing = true;
+      const lbl = document.getElementById('syncBtnLabel');
+      lbl.textContent = 'Syncing...';
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 30000);
+
+      try {
+        // Sinkron manual / tiap 15 kali / pertama kali = tarik penuh. Selain itu hanya selisih (hemat kuota).
+        const full = forceFull || !silent || !syncMeta.since || (syncMeta.syncCount % 15 === 0);
+        const dirty = recipients.filter(r => r._dirty);
+        const sentDeletes = (syncMeta.pendingDeletes || []).slice();
+
+        const res = await fetch(`${serverCfg.url}/api/sync`, {
+          method: 'POST',
+          signal: ctrl.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-API-Key': serverCfg.key || 'SIBANSOS2026'
+          },
+          body: JSON.stringify({
+            source: APP_SOURCE,
+            since: full ? 0 : syncMeta.since,
+            records: dirty,
+            deleted: sentDeletes
+          })
+        });
+        let json = {};
+        try { json = await res.json(); } catch (e) { throw new Error('Server tidak mengembalikan JSON (HTTP ' + res.status + ')'); }
+        if (!res.ok || !json.ok) throw new Error(json.error || ('Gagal sinkronisasi (HTTP ' + res.status + ')'));
+
+        if (typeof json.serverTime === 'number') syncMeta.offset = json.serverTime - Date.now();
+        const changed = applyServerData(json, json.full !== false);
+        syncMeta.pendingDeletes = (syncMeta.pendingDeletes || []).filter(d => !sentDeletes.some(s => s.nik === d.nik && s.at === d.at));
+        syncMeta.since = Math.max(0, (json.serverTime || Date.now()) - 60000);
+        syncMeta.syncCount = (syncMeta.syncCount || 0) + 1;
+        saveMeta();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(recipients));
+
+        lastSyncError = '';
+        if (changed || !silent || dirty.length) {
+          updateBadges();
+          renderList();
+          renderReport();
+        }
+        updateServerStatusUI('Tersinkron: ' + new Date().toLocaleTimeString('id-ID'));
+        if (!silent) showToast(`Sinkronisasi berhasil (${recipients.length} total data)`);
+      } catch (err) {
+        const msg = err.name === 'AbortError' ? 'Waktu habis (server lambat / sinyal lemah)' : err.message;
+        lastSyncError = msg;
+        updateServerStatusUI('Gagal terhubung ke server: ' + msg, true);
+        if (!silent) showToast('Gagal sync: ' + msg);
+      } finally {
+        clearTimeout(timer);
+        isSyncing = false;
+        lbl.textContent = 'Sync Server';
+        if (syncAgain) { syncAgain = false; setTimeout(() => syncNow(true), 400); }
+      }
+    }
+
+    // Gabungkan data server ke data lokal. Perubahan lokal yang belum terkirim (_dirty) dan lebih baru tidak ditimpa.
+    function applyServerData(json, full) {
+      const serverList = Array.isArray(json.data) ? json.data : [];
+      const tombs = Array.isArray(json.deleted) ? json.deleted : [];
+      const tombMap = new Map(tombs.map(d => [String(d.nik), Number(d.at) || 0]));
+      const arr = recipients.slice();
+      const idx = new Map(arr.map((r, i) => [r.nik, i]));
+      const additions = [];
+      let changed = false;
+
+      for (const s of serverList) {
+        const nik = String(s.nik || '');
+        if (!nik) continue;
+        const sT = Number(s.updatedAt || 0);
+        if (tombMap.has(nik) && sT <= tombMap.get(nik)) continue;
+        if (idx.has(nik)) {
+          const i = idx.get(nik);
+          const l = arr[i];
+          if (l._dirty && Number(l.updatedAt || 0) > sT) continue;
+          if (Number(l.updatedAt || 0) !== sT || l._dirty || l.status !== s.status) changed = true;
+          arr[i] = Object.assign({}, s);
+        } else {
+          additions.push(Object.assign({}, s));
+          changed = true;
+        }
+      }
+
+      let result = additions.concat(arr);
+
+      // Hapus yang sudah dihapus di tempat lain (kecuali ada perubahan lokal yang lebih baru)
+      const before = result.length;
+      result = result.filter(r => {
+        if (!tombMap.has(r.nik)) return true;
+        return Number(r.updatedAt || 0) > tombMap.get(r.nik);
+      });
+      if (result.length !== before) changed = true;
+
+      // Penyembuhan: data lokal yang tidak ada di server (mis. dibuat saat offline) dikirim ulang
+      if (full) {
+        const serverNiks = new Set(serverList.map(s => String(s.nik)));
+        result.forEach(r => { if (!serverNiks.has(r.nik) && !r._dirty) r._dirty = true; });
+      }
+
+      recipients = result;
+      return changed;
+    }
+
+    setInterval(() => {
+      if (serverCfg.url && serverCfg.autoSync !== false && !document.hidden) syncNow(true);
+    }, 20000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && serverCfg.url) syncNow(true); });
+    window.addEventListener('online', () => { if (serverCfg.url) syncNow(true); });
+
+        const canvas = document.getElementById('sigCanvas');
+    const ctx = canvas.getContext('2d');
+    let drawing = false;
+    let hasSignature = false;
+
+    function getPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return { x: (clientX - rect.left) * scaleX, y: (clientY - rect.top) * scaleY };
+    }
+    function startDraw(e) {
+      drawing = true; hasSignature = true;
+      const pos = getPos(e);
+      ctx.beginPath(); ctx.moveTo(pos.x, pos.y);
+      ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.strokeStyle = '#0f172a';
+    }
+    function moveDraw(e) {
+      if (!drawing) return; e.preventDefault();
+      const pos = getPos(e); ctx.lineTo(pos.x, pos.y); ctx.stroke();
+    }
+    function endDraw() { drawing = false; }
+
+    canvas.addEventListener('mousedown', startDraw);
+    canvas.addEventListener('mousemove', moveDraw);
+    canvas.addEventListener('mouseup', endDraw);
+    canvas.addEventListener('mouseleave', endDraw);
+    canvas.addEventListener('touchstart', startDraw, { passive: false });
+    canvas.addEventListener('touchmove', moveDraw, { passive: false });
+    canvas.addEventListener('touchend', endDraw);
+
+    function clearSignature() { ctx.clearRect(0, 0, canvas.width, canvas.height); hasSignature = false; }
+
+    function switchTab(tab) {
+      ['form', 'list', 'report'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
+        const dBtn = document.getElementById('tab-desktop-' + t);
+        const mBtn = document.getElementById('tab-mobile-' + t);
+        if (t === tab) {
+          dBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white';
+          mBtn.className = 'flex flex-col items-center justify-center py-1 rounded-xl text-emerald-600 font-bold text-xs';
+        } else {
+          dBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-200';
+          mBtn.className = 'flex flex-col items-center justify-center py-1 rounded-xl text-slate-500 font-semibold text-xs';
+        }
+      });
+      if (tab === 'list') renderList();
+      if (tab === 'report') renderReport();
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 3200);
+    }
+
+    function saveStorageAndSync() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(recipients));
+      saveMeta();
+      updateBadges();
+      if (serverCfg.url) syncNow(true);
+      else updateServerStatusUI('Disimpan di HP (server belum diatur)');
+    }
+
+    function updateBadges() {
+      document.getElementById('badgeCountDesktop').textContent = recipients.length;
+      document.getElementById('badgeCountMobile').textContent = recipients.length;
+    }
+
+    function checkNikLive() {
+      const nikVal = document.getElementById('nik').value;
+      const editId = document.getElementById('editId').value;
+      const hint = document.getElementById('nikHint');
+      const exists = recipients.find(r => r.nik === nikVal && r.id !== editId);
+      if (exists) {
+        hint.textContent = `⚠️ NIK sudah terdaftar atas nama ${exists.nama}`;
+        hint.className = 'text-[11px] text-rose-600 font-semibold mt-1';
+      } else {
+        hint.textContent = `${nikVal.length}/16 digit`;
+        hint.className = nikVal.length === 16 ? 'text-[11px] text-emerald-600 font-semibold mt-1' : 'text-[11px] text-slate-500 mt-1';
+      }
+    }
+
+    function toggleRekeningFields() {
+      const metode = document.getElementById('metode').value;
+      const box = document.getElementById('rekeningBox');
+      box.classList.toggle('hidden', metode === 'Tunai Langsung');
+      box.classList.toggle('grid', metode !== 'Tunai Langsung');
+    }
+
+    function handleImageUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(event) {
+        const img = new Image();
+        img.onload = function() {
+          const c = document.createElement('canvas');
+          const maxW = 480;
+          const scale = Math.min(1, maxW / img.width);
+          c.width = img.width * scale;
+          c.height = img.height * scale;
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          currentPhotoBase64 = c.toDataURL('image/jpeg', 0.65);
+          document.getElementById('fotoPreview').src = currentPhotoBase64;
+          document.getElementById('fotoPreviewWrap').classList.remove('hidden');
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearPhoto() {
+      currentPhotoBase64 = '';
+      document.getElementById('fotoInput').value = '';
+      document.getElementById('fotoPreviewWrap').classList.add('hidden');
+    }
+
+    function handleSave(e) {
+      e.preventDefault();
+      const editId = document.getElementById('editId').value;
+      const nik = document.getElementById('nik').value.trim();
+
+      if (nik.length !== 16) {
+        alert('NIK wajib tepat 16 digit angka.');
+        return;
+      }
+      const duplicate = recipients.find(r => r.nik === nik && r.id !== editId);
+      if (duplicate) {
+        alert(`NIK ${nik} sudah terdaftar atas nama ${duplicate.nama}!`);
+        return;
+      }
+
+      const existing = editId ? recipients.find(r => r.id === editId) : null;
+      const statusPilih = document.getElementById('statusSalur').value === 'SUDAH' ? 'SUDAH' : 'BELUM';
+      let waktuSalur = '';
+      if (statusPilih === 'SUDAH') {
+        waktuSalur = (existing && existing.status === 'SUDAH' && existing.waktuSalur) ? existing.waktuSalur : nowLabel();
+      }
+      const dataObj = {
+        id: editId || 'SB-' + Date.now(),
+        nik,
+        nama: document.getElementById('nama').value.trim(),
+        ttl: document.getElementById('ttl').value.trim(),
+        gender: document.getElementById('gender').value,
+        noHp: document.getElementById('noHp').value.trim(),
+        pekerjaan: document.getElementById('pekerjaan').value.trim(),
+        tanggungan: parseInt(document.getElementById('tanggungan').value || '0', 10),
+        alamat: document.getElementById('alamat').value.trim(),
+        rtrw: document.getElementById('rtrw').value.trim(),
+        kelurahan: document.getElementById('kelurahan').value.trim(),
+        kecamatan: document.getElementById('kecamatan').value.trim(),
+        kota: document.getElementById('kota').value.trim(),
+        kategori: document.getElementById('kategori').value,
+        nominal: parseInt(document.getElementById('nominal').value || '0', 10),
+        metode: document.getElementById('metode').value,
+        namaBank: document.getElementById('namaBank').value.trim(),
+        noRekening: document.getElementById('noRekening').value.trim(),
+        catatan: document.getElementById('catatan').value.trim(),
+        foto: currentPhotoBase64,
+        ttd: hasSignature ? canvas.toDataURL('image/png') : (existing ? (existing.ttd || '') : ''),
+        status: statusPilih,
+        waktuSalur,
+        createdAt: existing ? existing.createdAt : nowLabel()
+      };
+      touch(dataObj);
+
+      if (editId) {
+        const idx = recipients.findIndex(r => r.id === editId);
+        // NIK diubah: data lama dengan NIK sebelumnya dihapus dari server agar tidak dobel
+        if (idx !== -1 && recipients[idx].nik && recipients[idx].nik !== nik) queueDelete(recipients[idx].nik);
+        if (idx !== -1) recipients[idx] = dataObj; else recipients.unshift(dataObj);
+        showToast('Data diperbarui & dikirim ke server');
+      } else {
+        recipients.unshift(dataObj);
+        showToast('Data tersimpan & dikirim ke server');
+      }
+
+      saveStorageAndSync();
+      resetForm();
+      switchTab('list');
+    }
+
+        function resetForm() {
+      document.getElementById('bansosForm').reset();
+      document.getElementById('editId').value = '';
+      document.getElementById('formTitle').textContent = DEFAULT_FORM_TITLE;
+      document.getElementById('btnCancelEdit').classList.add('hidden');
+      document.getElementById('nikHint').textContent = '0/16 digit';
+      toggleRekeningFields();
+      clearPhoto();
+      clearSignature();
+    }
+
+    function editRecipient(id) {
+      const r = recipients.find(item => item.id === id);
+      if (!r) return;
+      switchTab('form');
+      document.getElementById('editId').value = r.id;
+      document.getElementById('formTitle').textContent = 'Edit Data: ' + r.nama;
+      document.getElementById('btnCancelEdit').classList.remove('hidden');
+      document.getElementById('nik').value = r.nik;
+      document.getElementById('nama').value = r.nama;
+      document.getElementById('ttl').value = r.ttl || '';
+      document.getElementById('gender').value = r.gender || 'Laki-laki';
+      document.getElementById('noHp').value = r.noHp || '';
+      document.getElementById('pekerjaan').value = r.pekerjaan || '';
+      document.getElementById('tanggungan').value = r.tanggungan || 0;
+      document.getElementById('alamat').value = r.alamat || '';
+      document.getElementById('rtrw').value = r.rtrw || '';
+      document.getElementById('kelurahan').value = r.kelurahan || '';
+      document.getElementById('kecamatan').value = r.kecamatan || '';
+      document.getElementById('kota').value = r.kota || '';
+      document.getElementById('kategori').value = r.kategori || 'BLT Tunai';
+      document.getElementById('nominal').value = r.nominal || 0;
+      document.getElementById('metode').value = r.metode || 'Tunai Langsung';
+      document.getElementById('namaBank').value = r.namaBank || '';
+      document.getElementById('noRekening').value = r.noRekening || '';
+      document.getElementById('catatan').value = r.catatan || '';
+      document.getElementById('statusSalur').value = r.status === 'SUDAH' ? 'SUDAH' : 'BELUM';
+      toggleRekeningFields();
+      checkNikLive();
+      if (r.foto) {
+        currentPhotoBase64 = r.foto;
+        document.getElementById('fotoPreview').src = r.foto;
+        document.getElementById('fotoPreviewWrap').classList.remove('hidden');
+      } else { clearPhoto(); }
+      clearSignature();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function deleteRecipient(id) {
+      const target = recipients.find(r => r.id === id);
+      if (!target || !confirm('Hapus data penerima ini? (akan terhapus juga di server, Rekap & semua petugas)')) return;
+      recipients = recipients.filter(r => r.id !== id);
+      if (target.nik) queueDelete(target.nik);
+      saveStorageAndSync();
+      renderList();
+      showToast('Data dihapus');
+    }
+
+        function toggleDisburse(id) {
+      const idx = recipients.findIndex(r => r.id === id);
+      if (idx === -1) return;
+      if (recipients[idx].status === 'SUDAH') {
+        recipients[idx].status = 'BELUM';
+        recipients[idx].waktuSalur = '';
+        showToast('Status dikembalikan ke Belum Disalurkan');
+      } else {
+        recipients[idx].status = 'SUDAH';
+        recipients[idx].waktuSalur = nowLabel();
+        showToast('Dana ditandai SUDAH DISALURKAN & dikirim ke server');
+      }
+      touch(recipients[idx]);
+      saveStorageAndSync();
+      renderList();
+    }
+
+        function formatRupiah(num) {
+      return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
+    }
+
+    function sendWhatsApp(id) {
+      const r = recipients.find(item => item.id === id);
+      if (!r) return;
+      let phone = (r.noHp || '').replace(/[^0-9]/g, '');
+      if (phone.startsWith('0')) phone = '62' + phone.slice(1);
+      const statusText = r.status === 'SUDAH' ? `SUDAH DISALURKAN (${r.waktuSalur})` : 'TERDAFTAR / MENUNGGU PENYALURAN';
+      const msg = `*BUKTI PENDATAAN & PENYALURAN BANSOS*\n\nNama: *${r.nama}*\nNIK: ${r.nik}\nAlamat: ${r.alamat} ${r.rtrw ? 'RT/RW ' + r.rtrw : ''}\nKategori: ${r.kategori}\nNominal: *${formatRupiah(r.nominal)}*\nMetode: ${r.metode}${r.namaBank ? ' (' + r.namaBank + ' - ' + r.noRekening + ')' : ''}\nStatus: *${statusText}*\n\nTerima kasih.`;
+      window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank');
+    }
+
+    function openReceipt(id) {
+      const r = recipients.find(item => item.id === id);
+      if (!r) return;
+      document.getElementById('receiptBody').innerHTML = `
+        <div class="grid grid-cols-2 gap-y-1.5 border-b border-slate-200 pb-3">
+          <span class="text-slate-500">ID Registrasi:</span><span class="font-mono font-bold">${esc(r.id)}</span>
+          <span class="text-slate-500">Nama Penerima:</span><span class="font-bold">${esc(r.nama)}</span>
+          <span class="text-slate-500">NIK:</span><span class="font-mono">${esc(r.nik)}</span>
+          <span class="text-slate-500">Alamat:</span><span>${esc(r.alamat)}, RT/RW ${esc(r.rtrw || '-')}, ${esc(r.kelurahan || '')} ${esc(r.kecamatan || '')}</span>
+          <span class="text-slate-500">Kategori Bantuan:</span><span class="font-semibold">${esc(r.kategori)}</span>
+          <span class="text-slate-500">Nominal Bantuan:</span><span class="font-extrabold text-emerald-700 text-sm">${formatRupiah(r.nominal)}</span>
+          <span class="text-slate-500">Metode Penyaluran:</span><span>${esc(r.metode)} ${r.namaBank ? '(' + esc(r.namaBank) + ' ' + esc(r.noRekening) + ')' : ''}</span>
+          <span class="text-slate-500">Status Penyaluran:</span><span class="font-bold">${r.status === 'SUDAH' ? 'SUDAH DISALURKAN (' + esc(r.waktuSalur) + ')' : 'BELUM DISALURKAN'}</span>
+        </div>
+        <div class="grid grid-cols-2 gap-4 pt-2 items-center">
+          <div>
+            <p class="text-[10px] text-slate-400 uppercase mb-1">Dokumentasi Foto:</p>
+            ${r.foto ? `<img src="${r.foto}" class="h-20 rounded-lg border border-slate-200 object-cover" />` : `<div class="h-20 rounded-lg border border-dashed border-slate-300 flex items-center justify-center text-slate-400 text-[10px]">Tidak ada foto</div>`}
+          </div>
+          <div class="text-center">
+            <p class="text-[10px] text-slate-400 uppercase mb-1">Tanda Tangan Penerima:</p>
+            ${r.ttd ? `<img src="${r.ttd}" class="h-20 mx-auto object-contain" />` : `<div class="h-20 flex items-center justify-center text-slate-400 text-[10px]">(Belum tanda tangan)</div>`}
+            <p class="font-bold text-slate-800 border-t border-slate-300 pt-1 mt-1">${esc(r.nama)}</p>
+          </div>
+        </div>
+      `;
+      document.getElementById('receiptModal').classList.remove('hidden');
+    }
+    function closeReceipt() { document.getElementById('receiptModal').classList.add('hidden'); }
+
+    function renderList() {
+      const q = document.getElementById('searchInput').value.toLowerCase();
+      const statusF = document.getElementById('filterStatus').value;
+      const katF = document.getElementById('filterKategori').value;
+
+      const filtered = recipients.filter(r => {
+        const matchText = (r.nama || '').toLowerCase().includes(q) || (r.nik || '').includes(q) || (r.alamat || '').toLowerCase().includes(q);
+        const matchStatus = statusF === 'ALL' || r.status === statusF;
+        const matchKat = katF === 'ALL' || r.kategori === katF;
+        return matchText && matchStatus && matchKat;
+      });
+
+      const container = document.getElementById('recipientList');
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-500 text-sm">Belum ada data penerima. Tekan <b>Sync Server</b> untuk menarik data dari Aplikasi Induk atau isi formulir baru.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(r => `
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm hover:border-emerald-300 transition">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-start gap-3">
+              ${r.foto
+                ? `<img src="${r.foto}" class="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0" />`
+                : `<div class="w-14 h-14 rounded-xl bg-slate-100 text-slate-600 font-bold flex items-center justify-center text-lg shrink-0">${(r.nama || '?')[0].toUpperCase()}</div>`
+              }
+              <div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <h4 class="font-bold text-slate-900 text-sm md:text-base">${esc(r.nama)}</h4>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${r.status === 'SUDAH' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                    ${r.status === 'SUDAH' ? '✓ Sudah Disalurkan' : '⏳ Belum Disalurkan'}
+                  </span>
+                  ${r.syncedFrom ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">via ${esc(r.syncedFrom)}</span>` : ''}
+                </div>
+                <p class="text-xs font-mono text-slate-500 mt-0.5">NIK: ${esc(r.nik)}</p>
+                <p class="text-xs text-slate-600 mt-0.5">${esc(r.alamat)} ${r.rtrw ? 'RT/RW ' + esc(r.rtrw) : ''} ${r.kelurahan ? ', ' + esc(r.kelurahan) : ''}</p>
+                <div class="flex flex-wrap items-center gap-2 mt-1.5 text-xs">
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">${esc(r.kategori)}</span>
+                  <span class="font-extrabold text-emerald-700">${formatRupiah(r.nominal)}</span>
+                  <span class="text-slate-400">(${esc(r.metode)})</span>
+                </div>
+                ${r.status === 'SUDAH' && r.waktuSalur ? `<p class="text-[11px] text-emerald-700 mt-1 font-medium">✓ Disalurkan: ${esc(r.waktuSalur)}</p>` : ''}
+                ${r.catatan ? `<p class="text-[11px] text-slate-500 italic mt-0.5">Ket: ${esc(r.catatan)}</p>` : ''}
+              </div>
+            </div>
+
+            <div class="flex flex-wrap sm:flex-col gap-1.5 shrink-0">
+              <button onclick="toggleDisburse('${r.id}')" class="px-3 py-1.5 rounded-lg text-xs font-bold ${r.status === 'SUDAH' ? 'bg-slate-100 text-slate-700' : 'bg-emerald-600 text-white hover:bg-emerald-700'}">
+                ${r.status === 'SUDAH' ? 'Batalkan Salur' : '✓ Salurkan Dana'}
+              </button>
+              <div class="flex gap-1.5">
+                <button onclick="sendWhatsApp('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-green-50 text-green-700 border border-green-200 text-xs font-bold">WA</button>
+                <button onclick="openReceipt('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold">Struk</button>
+                <button onclick="editRecipient('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold">Edit</button>
+                <button onclick="deleteRecipient('${r.id}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold">Hapus</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function downloadExcelTemplate() {
+      if (typeof XLSX === 'undefined') { alert('Library Excel belum termuat. Hubungkan HP ke internet lalu buka ulang aplikasi.'); return; }
+      const sampleRows = [{
+        "NIK": "3578011205800001", "Nama_Lengkap": "Siti Aminah",
+        "Tempat_Tanggal_Lahir": "Surabaya, 12-05-1980", "Jenis_Kelamin": "Perempuan", "No_HP": "081234567890",
+        "Pekerjaan": "Pedagang Kecil", "Tanggungan": 3, "Alamat": "Jl. Wonokromo No. 45", "RT_RW": "003/004",
+        "Kelurahan": "Wonokromo", "Kecamatan": "Wonokromo", "Kota": "Surabaya",
+        "Kategori_Bantuan": "BLT Tunai", "Nominal": 600000, "Metode_Penyaluran": "Tunai Langsung",
+        "Nama_Bank": "", "No_Rekening": "", "Status": "BELUM", "Catatan": ""
+      }];
+      const ws = XLSX.utils.json_to_sheet(sampleRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Template_Penerima");
+      XLSX.writeFile(wb, "Template_Import_SiBansos.xlsx");
+      showToast("Template Excel diunduh");
+    }
+
+    function handleExcelImport(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (typeof XLSX === 'undefined') { alert('Library Excel belum termuat. Hubungkan HP ke internet lalu buka ulang aplikasi.'); return; }
+      const mode = document.querySelector('input[name="importMode"]:checked').value;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: "" });
+          let added = 0, updated = 0, skipped = 0;
+
+          rows.forEach((row, index) => {
+            const getCol = (keys) => {
+              for (const k of Object.keys(row)) {
+                const norm = k.toLowerCase().replace(/[^a-z0-9]/g, '');
+                if (keys.includes(norm)) return String(row[k]).trim();
+              }
+              return '';
+            };
+            const rawNik = getCol(['nik', 'nomornik', 'noktp']).replace(/[^0-9]/g, '');
+            const nama = getCol(['namalengkap', 'nama', 'namapenerima']);
+            if (!nama && !rawNik) return;
+
+            const nik = rawNik || ('0000000000000000'.slice(String(index + 1).length) + (index + 1));
+            const nominalRaw = parseInt(getCol(['nominal', 'jumlahdana', 'jumlah']).replace(/[^0-9]/g, ''), 10) || 600000;
+            const statusRaw = getCol(['status', 'statuspenyaluran']).toUpperCase();
+            const isSudah = statusRaw.includes('SUDAH') || statusRaw.includes('CAIR');
+
+            const record = {
+              id: 'SB-IMP-' + Date.now() + '-' + index,
+              nik, nama: nama || 'Tanpa Nama',
+              ttl: getCol(['tempattanggallahir', 'ttl']),
+              gender: getCol(['jeniskelamin', 'gender', 'jk']) || 'Laki-laki',
+              noHp: getCol(['nohp', 'nomorhp', 'wa', 'whatsapp']),
+              pekerjaan: getCol(['pekerjaan', 'profesi']),
+              tanggungan: parseInt(getCol(['tanggungan']) || '0', 10),
+              alamat: getCol(['alamat', 'alamatdomisili']) || '-',
+              rtrw: getCol(['rtrw', 'rt']),
+              kelurahan: getCol(['kelurahan', 'desa']),
+              kecamatan: getCol(['kecamatan']),
+              kota: getCol(['kota', 'kabupaten']),
+              kategori: getCol(['kategoribantuan', 'kategori']) || 'BLT Tunai',
+              nominal: nominalRaw,
+              metode: getCol(['metodepenyaluran', 'metode']) || 'Tunai Langsung',
+              namaBank: getCol(['namabank', 'bank']),
+              noRekening: getCol(['norekening', 'rekening']),
+              catatan: getCol(['catatan', 'keterangan']),
+              foto: '', ttd: '',
+              status: isSudah ? 'SUDAH' : 'BELUM',
+              waktuSalur: isSudah ? nowLabel() : '',
+              createdAt: nowLabel()
+            };
+
+            const existingIdx = recipients.findIndex(r => r.nik === nik);
+            if (existingIdx !== -1) {
+              if (mode === 'update') {
+                const ex = recipients[existingIdx];
+                record.id = ex.id;
+                record.foto = ex.foto || '';
+                record.ttd = ex.ttd || '';
+                record.createdAt = ex.createdAt || record.createdAt;
+                // Jika kolom Status tidak ada / kosong di Excel, status penyaluran lama dipertahankan
+                if (!statusRaw) { record.status = ex.status; record.waktuSalur = ex.waktuSalur || ''; }
+                touch(record);
+                recipients[existingIdx] = record;
+                updated++;
+              } else { skipped++; }
+            } else {
+              touch(record);
+              recipients.unshift(record);
+              added++;
+            }
+          });
+
+          saveStorageAndSync();
+          renderReport();
+          event.target.value = '';
+          alert(`Import Excel Selesai!\n• Ditambahkan: ${added}\n• Diperbarui: ${updated}\n• Dilewati: ${skipped}`);
+          switchTab('list');
+        } catch (err) {
+          alert("Gagal membaca file Excel.");
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function exportToExcel() {
+      if (!recipients.length) return alert("Belum ada data.");
+      if (typeof XLSX === 'undefined') { alert('Library Excel belum termuat. Hubungkan HP ke internet lalu buka ulang aplikasi.'); return; }
+      const rows = recipients.map((r, idx) => ({
+        "No": idx + 1, "ID": r.id, "NIK": r.nik, "Nama_Lengkap": r.nama,
+        "TTL": r.ttl, "Jenis_Kelamin": r.gender, "No_HP": r.noHp, "Pekerjaan": r.pekerjaan,
+        "Tanggungan": r.tanggungan, "Alamat": r.alamat, "RT_RW": r.rtrw, "Kelurahan": r.kelurahan,
+        "Kecamatan": r.kecamatan, "Kota": r.kota, "Kategori_Bantuan": r.kategori, "Nominal": r.nominal,
+        "Metode_Penyaluran": r.metode, "Nama_Bank": r.namaBank, "No_Rekening": r.noRekening,
+        "Status": r.status, "Waktu_Penyaluran": r.waktuSalur || '-', "Catatan": r.catatan || '', "Sumber": r.syncedFrom || '-'
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Laporan_SiBansos");
+      XLSX.writeFile(wb, `Laporan_SiBansos_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      showToast("Laporan Excel diunduh");
+    }
+
+        function renderReport() {
+      const totalOrang = recipients.length;
+      const sudahList = recipients.filter(r => r.status === 'SUDAH');
+      const totalDana = recipients.reduce((acc, r) => acc + Number(r.nominal || 0), 0);
+      const danaSalur = sudahList.reduce((acc, r) => acc + Number(r.nominal || 0), 0);
+      document.getElementById('statTotalOrang').textContent = totalOrang;
+      document.getElementById('statSudahOrang').textContent = sudahList.length;
+      document.getElementById('statDanaSalur').textContent = formatRupiah(danaSalur);
+      document.getElementById('statTotalDana').textContent = formatRupiah(totalDana);
+    }
+
+function srvxCfg() {
+      return { url: serverCfg.url, key: serverCfg.key || 'SIBANSOS2026' };
+    }
+    function srvxSay(msg) { const el = document.getElementById('srvxResult'); if (el) el.textContent = msg; }
+    function srvxBase(c) { return String(c.url || '').replace(/\/+$/, ''); }
+    function srvxUrl(path, params) {
+      const c = srvxCfg();
+      if (!c.url) { alert('Isi URL Server terlebih dahulu.'); return null; }
+      const q = new URLSearchParams(Object.assign({ key: c.key }, params || {}));
+      return srvxBase(c) + path + '?' + q.toString();
+    }
+    // Buka tautan unduhan di browser HP -> file otomatis tersimpan di folder Download
+    function srvxOpen(url) {
+      if (!url) return false;
+      try { const w = window.open(url, '_blank'); if (!w) window.location.href = url; }
+      catch (e) { window.location.href = url; }
+      return true;
+    }
+    function srvxExport() {
+      const st = document.getElementById('srvxStatus').value;
+      if (srvxOpen(srvxUrl('/api/export.xlsx', st === 'ALL' ? {} : { status: st }))) {
+        srvxSay('Mengunduh Excel dari server... cek notifikasi unduhan / folder Download di HP.');
+      }
+    }
+    function srvxTemplate() {
+      if (srvxOpen(srvxUrl('/api/template.xlsx'))) srvxSay('Mengunduh template Excel... cek folder Download di HP.');
+    }
+    async function srvxImport(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      const c = srvxCfg();
+      if (!c.url) { alert('Isi URL Server terlebih dahulu.'); ev.target.value = ''; return; }
+      if (/\.xls$/i.test(file.name)) { srvxSay('Format .xls lama tidak didukung. Simpan ulang sebagai .xlsx atau .csv.'); ev.target.value = ''; return; }
+      const mode = document.getElementById('srvxMode').value;
+      srvxSay('Mengunggah ' + file.name + ' ke server...');
+      try {
+        const buf = await file.arrayBuffer();
+        const res = await fetch(srvxBase(c) + '/api/import?mode=' + mode, {
+          method: 'POST',
+          headers: { 'X-API-Key': c.key, 'Content-Type': 'application/octet-stream' },
+          body: buf
+        });
+        let j = {};
+        try { j = await res.json(); } catch (e) { throw new Error('Respon server tidak valid (HTTP ' + res.status + ')'); }
+        if (res.status === 401) throw new Error('API Key salah / berbeda dengan server');
+        if (!res.ok || !j.ok) throw new Error(j.error || ('HTTP ' + res.status));
+        srvxSay('Import selesai: ditambah ' + j.added + ', diperbarui ' + j.updated + ', dilewati ' + j.skipped +
+          (j.generatedNik ? ', ' + j.generatedNik + ' baris dibuatkan NIK otomatis' : '') + '. Total di server: ' + j.total + '.');
+        syncNow(true, true);
+      } catch (e) {
+        srvxSay('Gagal import: ' + e.message);
+      } finally {
+        ev.target.value = '';
+      }
+    }
+
+        function backupJson() {
+      const clean = recipients.map(r => { const c = Object.assign({}, r); delete c._dirty; return c; });
+      const blob = new Blob([JSON.stringify(clean, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Backup_SiBansos_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+    }
+
+    function restoreJson(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed)) throw new Error();
+          // Data hasil restore dianggap perubahan terbaru dan dikirim ke server
+          recipients = parsed.filter(r => r && r.nik).map(r => { const c = Object.assign({}, r); delete c.noKk; return touch(c); });
+          saveStorageAndSync();
+          renderReport();
+          renderList();
+          showToast(`Memulihkan ${recipients.length} data`);
+        } catch { alert('File JSON tidak valid'); }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    function seedSampleData() {
+      const samples = [touch({
+        id: 'SB-SAMPLE-' + Date.now(),
+        nik: '3578014506780001', nama: 'Sri Wahyuni',
+        ttl: 'Surabaya, 05-06-1978', gender: 'Perempuan', noHp: '081234567801',
+        pekerjaan: 'Penjahit', tanggungan: 3, alamat: 'Jl. Ketintang Baru IV No. 18',
+        rtrw: '002/003', kelurahan: 'Ketintang', kecamatan: 'Gayungan', kota: 'Surabaya',
+        kategori: 'BLT Tunai', nominal: 600000, metode: 'Tunai Langsung',
+        namaBank: '', noRekening: '', catatan: '', foto: '', ttd: '',
+        status: 'BELUM', waktuSalur: '', createdAt: nowLabel()
+      })];
+      recipients = [...samples.filter(s => !recipients.some(r => r.nik === s.nik)), ...recipients];
+      saveStorageAndSync();
+      renderReport();
+      showToast('Data contoh ditambahkan');
+    }
+
+    updateBadges();
+    renderList();
+    if (serverCfg.url) syncNow(true, true);
+  </script>
+</body>
+</html>

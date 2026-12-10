@@ -1,0 +1,9 @@
+{
+  "appId": "com.sibansos.induk",
+  "appName": "SiBansos Induk",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true
+  }
+}
